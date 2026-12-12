@@ -12,6 +12,7 @@ interface RespondentSurvey {
   status: SurveyStatus;
   closesAt?: string | null;
   requiresVisitCode?: boolean;
+  anonymous?: boolean;
   questions: Question[];
 }
 
@@ -47,6 +48,8 @@ export function AnswerSurveyPage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  // F-11: anonymous answers cannot be reopened, so the page itself shows the result.
+  const [anonymousState, setAnonymousState] = useState<"answered" | "sent" | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -71,8 +74,9 @@ export function AnswerSurveyPage() {
           )
         );
       }
-      const r = await apiFetch<{ survey: RespondentSurvey; responseId: number | null }>(`/api/surveys/${surveyId}`);
+      const r = await apiFetch<{ survey: RespondentSurvey; responseId: number | null; hasResponded?: boolean }>(`/api/surveys/${surveyId}`);
       setSurvey(r.survey);
+      if (!editId && r.survey.anonymous && r.hasResponded) setAnonymousState("answered");
       if (!editId) setResponseId(r.responseId);
     };
     load().catch((e: Error) => setError(e instanceof ApiError && e.status === 404 ? "This survey is not available." : e.message));
@@ -98,7 +102,11 @@ export function AnswerSurveyPage() {
         navigate(`/responses/${editId}`, { state: { justEdited: true } });
         return;
       }
-      const r = await apiFetch<{ response: { id: number } }>(`/api/surveys/${survey.id}/responses`, { method: "POST", body });
+      const r = await apiFetch<{ response: { id?: number } }>(`/api/surveys/${survey.id}/responses`, { method: "POST", body });
+      if (r.response.id === undefined) {
+        setAnonymousState("sent");
+        return;
+      }
       navigate(`/responses/${r.response.id}`, { state: { justSubmitted: true } });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -116,6 +124,17 @@ export function AnswerSurveyPage() {
 
   if (!survey) return error ? <ErrorBanner message={error} /> : <Loading />;
   if (responseId) return <Navigate to={`/responses/${responseId}`} replace />;
+  if (anonymousState)
+    return (
+      <section>
+        <h1>{survey.title}</h1>
+        <div className="banner banner-success" role="status">
+          {anonymousState === "sent" ? "Thank you! Your anonymous answers were sent." : "You have already answered this anonymous survey."}
+        </div>
+        <p className="muted">Anonymous answers are not linked to your account, so they cannot be viewed or changed later.</p>
+        <Link className="btn" to="/surveys">Back to surveys</Link>
+      </section>
+    );
 
   return (
     <section>
@@ -125,7 +144,11 @@ export function AnswerSurveyPage() {
         <div className="banner banner-error">This survey is closed and no longer accepts responses.</div>
       ) : (
         <form className="card" onSubmit={onSubmit} noValidate>
-          <p className="identified-note">This is an identified survey: your answers are linked to your account.</p>
+          <p className="identified-note">
+            {survey.anonymous
+              ? "Your answers are anonymous — the restaurant cannot see who wrote them."
+              : "This is an identified survey: your answers are linked to your account."}
+          </p>
           {survey.closesAt && <p className="meta">Open until {formatDate(survey.closesAt)}</p>}
           {editing && <p className="meta">You are changing answers you already sent.</p>}
           {survey.requiresVisitCode && !editing && (

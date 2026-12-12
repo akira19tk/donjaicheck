@@ -14,15 +14,16 @@ enum Role {
 }
 
 model User {
-  id           Int       @id @default(autoincrement())
-  name         String
-  email        String    @unique
-  passwordHash String
-  role         Role
-  createdAt    DateTime  @default(now())
-  sessions     Session[]
-  surveys      Survey[]
-  responses    Response[]
+  id             Int             @id @default(autoincrement())
+  name           String
+  email          String          @unique
+  passwordHash   String
+  role           Role
+  createdAt      DateTime        @default(now())
+  sessions       Session[]
+  surveys        Survey[]
+  responses      Response[]
+  participations Participation[]
 }
 
 // F-01 / NFR-03: only the SHA-256 hash of the session token is stored.
@@ -53,23 +54,26 @@ enum QuestionType {
 }
 
 model Survey {
-  id          Int          @id @default(autoincrement())
-  ownerId     Int
-  owner       User         @relation(fields: [ownerId], references: [id])
-  title       String
-  description String       @default("")
-  status      SurveyStatus @default(DRAFT)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  publishedAt DateTime?
-  closedAt    DateTime?
+  id                Int             @id @default(autoincrement())
+  ownerId           Int
+  owner             User            @relation(fields: [ownerId], references: [id])
+  title             String
+  description       String          @default("")
+  status            SurveyStatus    @default(DRAFT)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  publishedAt       DateTime?
+  closedAt          DateTime?
   // F-08 (BR-11): optional scheduled closing time
-  closesAt    DateTime?
+  closesAt          DateTime?
   // F-07 (BR-09): answering requires an unused visit code of this survey
-  requiresVisitCode Boolean  @default(false)
-  questions   Question[]
-  responses   Response[]
-  visitCodes  VisitCode[]
+  requiresVisitCode Boolean         @default(false)
+  // F-11 (BR-10): responses are stored without respondent identity; fixed once published
+  anonymous         Boolean         @default(false)
+  questions         Question[]
+  responses         Response[]
+  visitCodes        VisitCode[]
+  participations    Participation[]
 
   @@index([ownerId])
   @@index([status])
@@ -77,26 +81,26 @@ model Survey {
 }
 
 model Question {
-  id       Int              @id @default(autoincrement())
-  surveyId Int
-  survey   Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
-  position Int
-  text     String
-  type     QuestionType
-  required Boolean          @default(true)
+  id            Int              @id @default(autoincrement())
+  surveyId      Int
+  survey        Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  position      Int
+  text          String
+  type          QuestionType
+  required      Boolean          @default(true)
   // F-09 (BR-12): selection limits, used only by MULTIPLE_CHOICE questions
   minSelections Int?
   maxSelections Int?
-  options  QuestionOption[]
-  answers  Answer[]
+  options       QuestionOption[]
+  answers       Answer[]
 
   @@unique([surveyId, position])
 }
 
 model QuestionOption {
-  id         Int      @id @default(autoincrement())
+  id         Int            @id @default(autoincrement())
   questionId Int
-  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  question   Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
   position   Int
   label      String
   answers    Answer[]
@@ -107,17 +111,18 @@ model QuestionOption {
 
 // F-05 ---------------------------------------------------------------------
 
-// BR-01: one response per respondent per survey, enforced by the unique key.
+// BR-01: one response per respondent per survey, enforced by the unique key (identified surveys)
+// and by Participation (anonymous surveys, F-11: respondentId is NULL).
 model Response {
-  id           Int      @id @default(autoincrement())
+  id           Int        @id @default(autoincrement())
   surveyId     Int
-  survey       Survey   @relation(fields: [surveyId], references: [id])
-  respondentId Int
-  respondent   User     @relation(fields: [respondentId], references: [id])
-  submittedAt  DateTime @default(now())
+  survey       Survey     @relation(fields: [surveyId], references: [id])
+  respondentId Int?
+  respondent   User?      @relation(fields: [respondentId], references: [id], onDelete: Restrict)
+  submittedAt  DateTime   @default(now())
   // CR-01 (BR-15): corrections within 30 minutes, at most 3
   editedAt     DateTime?
-  editCount    Int      @default(0)
+  editCount    Int        @default(0)
   answers      Answer[]
   visitCode    VisitCode?
 
@@ -169,4 +174,18 @@ model AnswerOption {
 
   @@id([answerId, optionId])
   @@index([optionId])
+}
+
+// F-11 ---------------------------------------------------------------------
+
+// BR-01 for anonymous surveys: who has answered, with no link to which response is theirs (BR-10, NFR-08).
+model Participation {
+  id           Int    @id @default(autoincrement())
+  surveyId     Int
+  survey       Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  respondentId Int
+  respondent   User   @relation(fields: [respondentId], references: [id])
+
+  @@unique([surveyId, respondentId])
+  @@index([respondentId])
 }

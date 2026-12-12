@@ -15,7 +15,7 @@ Version 1.0 (Deliverable 2, 25 Nov 2026). One row per finding or approved change
 | DEF-03 | F-08 GREEN run on a Bangkok-time database (PR #42) | Defect found before merge (major) | `closeExpiredSurveys()` compared UTC timestamps with `NOW()` in the session time zone, closing surveys 7 h early. | FR-14, BR-11 | Fix before merge: compare with `NOW() AT TIME ZONE 'UTC'` | Closed | PR #42 (e9c9d40) | Full suite under TZ Asia/Bangkok: pass |
 | DEF-04 | F-07 manual check (25 Nov) | Defect (cosmetic) | A used/invalid visit code message is shown twice (under the field and in the form banner). | NFR-06 | Known limitation; fix with Sprint 3 UI work | Open | — | — |
 | DEBT-02 | Post-deploy check of `sprint-2` (25 Nov 23:08) | Technical debt | A browser tab opened before a deploy keeps the old client bundle until a hard refresh (`index.html` cache). | NFR-04 | Send `Cache-Control: no-cache` for `index.html`; Sprint 3 | Open | — | manual re-check after deploy |
-| DEBT-01 | D2 review | Technical debt | F-11 anonymous mode will make `Response.respondentId` nullable; CSV/summary code assumes identity today. | FR-17, NFR-08 | Handle in F-11 contract (already listed in its Data section) | Open | — | planned TEST-11-02 |
+| DEBT-01 | D2 review | Technical debt | F-11 anonymous mode will make `Response.respondentId` nullable; CSV/summary code assumes identity today. | FR-17, NFR-08 | Handle in F-11 contract (already listed in its Data section) | Fixed in #59 (identified CSV tolerates a NULL respondent; anonymous CSV/summary never read identity) | release after `d2-rc` | TEST-11-02, TEST-11-04 PASS |
 
 ## Status at the Deliverable 2 release candidate
 - Open defects: critical 0, major 0, minor 0, cosmetic 1 (DEF-04, known limitation).

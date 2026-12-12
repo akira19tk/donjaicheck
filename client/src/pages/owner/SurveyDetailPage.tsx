@@ -231,6 +231,11 @@ export function SurveyDetailPage() {
           }
         />
       )}
+      {survey.anonymous && (
+        <p className="identified-note" data-testid="anonymous-note">
+          Anonymous survey: responses are stored without customer identity. Results appear from 3 responses.
+        </p>
+      )}
       {survey.description && <p>{survey.description}</p>}
       {survey.questions.length === 0 && <p className="muted">This draft has no questions yet. Add at least one before publishing.</p>}
       <ol className="list" style={{ paddingLeft: "1.2rem" }}>

@@ -51,9 +51,12 @@ interface QuestionSummary {
 }
 
 interface Summary {
-  survey: { id: number; title: string; status: SurveyStatus };
+  survey: { id: number; title: string; status: SurveyStatus; anonymous?: boolean };
   responseCount: number;
-  questions: QuestionSummary[];
+  /** F-11: true while an anonymous survey has fewer than minResponses responses */
+  hidden?: boolean;
+  minResponses?: number;
+  questions?: QuestionSummary[];
 }
 
 function Bar({ label, count, total }: { label: string; count: number; total: number }) {
@@ -95,7 +98,7 @@ export function SummaryPage() {
           </div>
         </div>
         <div className="actions">
-          <DownloadCsvButton surveyId={summary.survey.id} />
+          {!summary.hidden && <DownloadCsvButton surveyId={summary.survey.id} />}
           <Link className="btn" to={`/owner/surveys/${summary.survey.id}`}>
             Survey details
           </Link>
@@ -107,11 +110,16 @@ export function SummaryPage() {
           {summary.responseCount}
         </div>
       </div>
-      {summary.responseCount === 0 ? (
+      {summary.survey.anonymous && <p className="identified-note">Anonymous survey: no customer names are stored or shown.</p>}
+      {summary.hidden ? (
+        <EmptyState title={`Results appear after ${summary.minResponses ?? 3} responses`}>
+          This survey is anonymous, so results stay hidden until enough customers have answered that no single answer can be traced.
+        </EmptyState>
+      ) : summary.responseCount === 0 ? (
         <EmptyState title="No responses yet">Results appear here as soon as customers answer.</EmptyState>
       ) : (
         <div className="list">
-          {summary.questions.map((q) => (
+          {(summary.questions ?? []).map((q) => (
             <div className="card" key={q.questionId}>
               <h3 style={{ marginTop: 0 }}>
                 {q.position}. {q.text}

@@ -8,7 +8,8 @@ import { canTransition, validateSurveyInput, type LifecycleAction, type SurveyIn
 import { buildSummary } from "../domain/summary";
 import { validateClosesAt } from "../domain/closing";
 import { generateVisitCode, validateCodeCount } from "../domain/visitCodes";
-import { buildCsv } from "../domain/csvExport";
+import { buildAnonymousCsv, buildCsv } from "../domain/csvExport";
+import { ANONYMOUS_MIN_RESPONSES, canShowResults, shuffled } from "../domain/anonymity";
 import { buildDuplicateInput } from "../domain/duplicate";
 import { closeExpired } from "../lib/closeExpired";
 
@@ -52,6 +53,7 @@ export function toSurveyDetail(s: SurveyWithQuestions, responseCount: number, co
     closedAt: s.closedAt,
     closesAt: s.closesAt,
     requiresVisitCode: s.requiresVisitCode,
+    anonymous: s.anonymous,
     visitCodeCount: codes.total,
     usedVisitCodeCount: codes.used,
     responseCount,
@@ -108,6 +110,7 @@ ownerRouter.get("/surveys", async (req, res) => {
       id: s.id,
       title: s.title,
       status: s.status,
+      anonymous: s.anonymous,
       responseCount: counts.get(s.id) ?? 0,
       createdAt: s.createdAt,
       publishedAt: s.publishedAt,
@@ -130,7 +133,7 @@ function validateBody(body: unknown) {
 }
 
 ownerRouter.post("/surveys", async (req, res) => {
-  const { title, description, questions, closesAt, requiresVisitCode } = validateBody(req.body);
+  const { title, description, questions, closesAt, requiresVisitCode, anonymous } = validateBody(req.body);
   const created = await prisma.survey.create({
     data: {
       ownerId: req.user!.id,
@@ -138,6 +141,7 @@ ownerRouter.post("/surveys", async (req, res) => {
       description,
       closesAt,
       requiresVisitCode: requiresVisitCode ?? false,
+      anonymous: anonymous ?? false,
       questions: { create: questionCreate(questions) },
     },
   });
@@ -155,13 +159,14 @@ ownerRouter.put("/surveys/:id", async (req, res) => {
   if (survey.status !== "DRAFT") {
     throw new AppError(409, "SURVEY_NOT_EDITABLE", "Only draft surveys can be edited");
   }
-  const { title, description, questions, closesAt, requiresVisitCode } = validateBody(req.body);
+  // F-11 (AC-11-04): `anonymous` is part of the draft, so after publishing the 409 below also protects it.
+  const { title, description, questions, closesAt, requiresVisitCode, anonymous } = validateBody(req.body);
 
   await prisma.$transaction(async (tx) => {
     // Re-check the status inside the transaction so a concurrent publish wins safely.
     const updated = await tx.survey.updateMany({
       where: { id: survey.id, ownerId: req.user!.id, status: "DRAFT" },
-      data: { title, description, closesAt, requiresVisitCode },
+      data: { title, description, closesAt, requiresVisitCode, anonymous },
     });
     if (updated.count === 0) throw new AppError(409, "SURVEY_NOT_EDITABLE", "Only draft surveys can be edited");
     await tx.question.deleteMany({ where: { surveyId: survey.id } });
@@ -262,6 +267,7 @@ ownerRouter.post("/surveys/:id/duplicate", async (req, res) => {
       title: copy.title,
       description: copy.description,
       requiresVisitCode: copy.requiresVisitCode,
+      anonymous: copy.anonymous,
       questions: {
         create: copy.questions.map((q, i) => ({
           position: i + 1,
@@ -281,6 +287,12 @@ ownerRouter.post("/surveys/:id/duplicate", async (req, res) => {
 // FR-16 / F-10: CSV export of an own survey's responses (BR-06, BR-13)
 ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
   const survey = await loadOwnSurvey(parseId(req.params.id), req.user!.id);
+  if (survey.anonymous) {
+    const count = await prisma.response.count({ where: { surveyId: survey.id } });
+    if (!canShowResults(true, count)) {
+      throw new AppError(409, "NOT_ENOUGH_RESPONSES", `An anonymous survey can be exported from ${ANONYMOUS_MIN_RESPONSES} responses`);
+    }
+  }
   const responses = await prisma.response.findMany({
     where: { surveyId: survey.id },
     orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
@@ -294,8 +306,8 @@ ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
     id: r.id,
     submittedAt: r.submittedAt,
     editedAt: r.editedAt,
-    name: r.respondent.name,
-    email: r.respondent.email,
+    name: r.respondent?.name ?? "",
+    email: r.respondent?.email ?? "",
     visitCode: r.visitCode?.code ?? null,
     values: survey.questions.map((q) => {
       const a = r.answers.find((x) => x.questionId === q.id);
@@ -309,7 +321,10 @@ ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
       return a.textValue;
     }),
   }));
-  const csv = buildCsv(survey.questions, rows, { includeVisitCode: survey.requiresVisitCode });
+  // F-11: anonymous surveys never export identity, response ids, edit or visit-code columns (NFR-08).
+  const csv = survey.anonymous
+    ? buildAnonymousCsv(survey.questions, rows.map((r) => ({ submittedAt: r.submittedAt, values: r.values })))
+    : buildCsv(survey.questions, rows, { includeVisitCode: survey.requiresVisitCode });
   res
     .status(200)
     .set({
@@ -337,10 +352,13 @@ ownerRouter.get("/surveys/:id/summary", async (req, res) => {
       },
     }),
   ]);
-  res.json({
-    survey: { id: survey.id, title: survey.title, status: survey.status },
-    responseCount,
-    questions: buildSummary(
+  const head = { survey: { id: survey.id, title: survey.title, status: survey.status, anonymous: survey.anonymous }, responseCount };
+  // F-11 (BR-10): an anonymous survey shows nothing until it has enough responses.
+  if (!canShowResults(survey.anonymous, responseCount)) {
+    res.json({ ...head, hidden: true, minResponses: ANONYMOUS_MIN_RESPONSES });
+    return;
+  }
+  const questions = buildSummary(
       survey.questions.map((q) => ({
         id: q.id,
         position: q.position,
@@ -349,6 +367,11 @@ ownerRouter.get("/surveys/:id/summary", async (req, res) => {
         options: q.options.map((o) => ({ id: o.id, label: o.label })),
       })),
       answers.map((a) => ({ ...a, optionIds: a.selections.map((x) => x.optionId), submittedAt: a.response.submittedAt }))
-    ),
+    );
+  res.json({
+    ...head,
+    hidden: false,
+    // F-11: text answers of an anonymous survey are shuffled per request (no submission order).
+    questions: survey.anonymous ? questions.map((q) => ("texts" in q ? { ...q, texts: shuffled(q.texts) } : q)) : questions,
   });
 });
