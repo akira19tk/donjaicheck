@@ -41,29 +41,32 @@ The steps are the Lab 6 cases (`docs/labs/lab-06/uat-plan.md` in the repository)
 | N-08 | F-12 date filter · AC-12-01…03 | OWNER-A: on the R-01 summary set From and To to **today** → Apply; then last week (7 days ago → yesterday) → Apply; then From = today, To = yesterday → Apply; then **Clear**. | Today: "1 response between …" and the bars as in R-01. Last week: "0 responses between …" and "No responses yet". From after To: message "from: Must be on or before to", previous results kept. Clear: "1 response in total". |
 | N-09 | F-02 access to new pages | OWNER-B opens OWNER-A's N-07 `…/owner/surveys/<id>/summary?from=2026-12-01&to=2026-12-31`. CUST-1 opens `…/owner/surveys/<id>/summary`. | OWNER-B: "Survey not found."; CUST-1: sent back to Available surveys; nothing of the survey is shown. |
 
-## Results sheet (filled in by the UAT Team)
+## Results (returned by UP2U, 12 Dec 2026)
 
-| Case | Tester | Date and time | Revision | Inputs used | Actual result | Result | Evidence |
-|---|---|---|---|---|---|---|---|
-| R-01 | | | | | | | |
-| R-02 | | | | | | | |
-| R-03 | | | | | | | |
-| R-04 | | | | | | | |
-| N-01 | | | | | | | |
-| N-02 | | | | | | | |
-| N-03 | | | | | | | |
-| N-04 | | | | | | | |
-| N-05 | | | | | | | |
-| N-06 | | | | | | | |
-| N-07 | | | | | | | |
-| N-08 | | | | | | | |
-| N-09 | | | | | | | |
+Tested on revision `donjaicheck-00010-q7v` (`sprint-3` / f0ccdde), 12:13–12:53 Bangkok, by Chutipon Homsuwan and Napat Tantipibulsap.
 
-Findings (one GitHub Issue each at https://github.com/akira19tk/donjaicheck/issues/new, label `uat`): ID, severity, case, steps, expected, actual, evidence; retest result after the fix.
+| Case | Tester | Result | Actual (short) |
+|---|---|---|---|
+| R-01 | Chutipon Homsuwan | PASS | 1 response, average 4.00, filter line "1 response in total" |
+| R-02 | Chutipon Homsuwan | PASS | required error keeps answers; duplicate options refused; 2 responses, 4.50; CR-01 link shown |
+| R-03 | Chutipon Homsuwan | PASS | OWNER-B 404 incl. export.csv; CUST-3 403; other response 404 |
+| R-04 | Chutipon Homsuwan | PASS | edit refused after publish; Closed; data kept after re-login |
+| N-01 | Chutipon Homsuwan | PASS | used-code message once (DEF-04); invalid code refused; 1 of 2 used |
+| N-02 | Chutipon Homsuwan | PASS | 3 ticks refused, 2 accepted |
+| N-03 | Chutipon Homsuwan | PASS | 3 corrections, then refused; other customer gets no form |
+| N-04 | Napat Tantipibulsap | PASS | past time refused; late submit refused after 12:28 |
+| N-05 | Napat Tantipibulsap | PASS | CSV intact (comma, quotes, Thai); "=" prefixed |
+| N-06 | Napat Tantipibulsap | PASS | Copy of … as Draft, original unchanged |
+| N-07 | Chutipon Homsuwan | PASS | anonymous notice, no link, hidden at 2, shown at 3, CSV without identity |
+| N-08 | Napat Tantipibulsap | PASS | today / last week / invalid range / clear |
+| N-09 | Napat Tantipibulsap | PASS | OWNER-B "Survey not found."; CUST-1 sent back |
 
-**Decision by the UAT Team:** Accepted / Accepted with limitations / Not accepted — date, names.
+Findings: no defects. Observations OBS-01 ("1 edits left") and OBS-02 ("1 responses" on the survey detail header) — wording only, recorded in the register.
+
+**Decision by the UAT Team:** Accepted — 12 Dec 2026 — Chutipon Homsuwan and Napat Tantipibulsap (UP2U).
 
 ## Version history
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 12 Dec 2026 | Round 2 handoff for the Sprint 3 release `sprint-3` / `f0ccdde` |
+| 1.1 | 12 Dec 2026 | Results of round 2 recorded (13/13 PASS, Accepted) |

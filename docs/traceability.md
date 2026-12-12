@@ -44,14 +44,14 @@ Test paths are under `server/tests/api/` unless shown otherwise. **Automated res
 | NFR-03 | F-01 | 1 | 256-bit token, hashed, httpOnly, 8 h | TEST-01-04, 01-07 | f01-auth.test.ts | PASS | `sprint-3` f0ccdde |
 | NFR-04 | R-01 | 1 / Lab 5 | data survives restart and redeploy | Restart + redeploy check | Measured 12 Dec: survey 10 with 500 responses read before (rev. 00009-l4r) and after a restart (rev. 00010-q7v) — `perf_summary.py` output | PASS | `sprint-3` f0ccdde; revisions 00009-l4r → 00010-q7v |
 | NFR-05 | F-12 | 3 | p95 ≤ 1000 ms, 500 responses, deployed | PERF-01 | `deploy/perf_summary.py`, 50 sequential requests: p50 274.3 ms, **p95 481.3 ms**, max 503.5 ms | PASS | `sprint-3` f0ccdde; revision 00009-l4r, 12 Dec 12:03 |
-| NFR-06 | R-02 | 1–3 | field errors; loading/empty/error states | E2E-02, E2E-04, M-01, M-02 | e2e/journey.spec.ts, e2e/sprint3.spec.ts, client tests | PASS (automated); manual UI check in UAT round 2 pending | `sprint-3` f0ccdde |
+| NFR-06 | R-02 | 1–3 | field errors; loading/empty/error states | E2E-02, E2E-04, M-01, M-02 | e2e/journey.spec.ts, e2e/sprint3.spec.ts, client tests | PASS (automated + UAT round 2 accepted, 13/13) | `sprint-3` f0ccdde |
 | NFR-07 | R-01 | 1 / Lab 5 | config from env; no secret in Git | Review checklist | `.env.example`, Secret Manager; reviewed in every PR | PASS (review) | `sprint-3` f0ccdde |
 | NFR-08 | F-11 | 3 | no owner query joins anonymous answers to identity | TEST-11-02, M-11 schema review | f11-anonymous.test.ts; schema review in PR #60 (Response.respondentId NULL, Participation not exposed); deployed A-19 | PASS | `sprint-3` f0ccdde |
 
 ## Coverage status
 
 - All 19 FR, 15 BR and 8 NFR are allocated to a feature or system responsibility, a sprint, acceptance criteria or a measurable target, and an executed check.
-- **No requirement is without a passing test or measurement.** The only open item is NFR-06's manual UI check, which is part of the independent UAT round 2 (`docs/uat/final-uat-round2.md`); its result is recorded in the register when UP2U reports.
+- **No requirement is without a passing test or measurement.** NFR-06's manual UI check was covered by the independent UAT round 2 (13/13 PASS, Accepted, `docs/uat/final-uat-round2.md`).
 - Approved changes: SRS v1.1–v1.4 (BR-12…BR-15, D-08…D-11, CR-01). See [register.md](register.md).
 
 ## Version history

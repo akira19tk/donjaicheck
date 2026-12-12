@@ -11,6 +11,6 @@ Version 2.0 (Final, 12 Dec 2026). Every item planned in version 1.0 (Deliverable
 | DEF-04, DEBT-02 | Closed | #63 → PR #64 |
 | Sprint 3 release | Done — tag `sprint-3` = f0ccdde, revision 00009-l4r (restarted as 00010-q7v) | release PR #67, Deploy demo run 48932964035 |
 | Final regression + docs | Done — traceability v3.0, register v2.0 | #68 |
-| Independent UAT round 2 | Sent to UP2U 12 Dec; results recorded when received | `docs/uat/final-uat-round2.md` |
+| Independent UAT round 2 | Done — 13/13 PASS, **Accepted** by UP2U 12 Dec | `docs/uat/final-uat-round2.md` |
 
 Dates moved from the 1.0 plan (3–10 Dec) to 12 Dec because of the exam period (1–11 Dec), as the 1.0 risk note anticipated.

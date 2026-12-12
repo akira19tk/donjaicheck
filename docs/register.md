@@ -18,7 +18,9 @@ Version 2.0 (Final Delivery, 12 Dec 2026). One row per finding or approved chang
 | DEBT-01 | D2 review | Technical debt | F-11 anonymous mode will make `Response.respondentId` nullable; CSV/summary code assumes identity today. | FR-17, NFR-08 | Handle in F-11 contract (already listed in its Data section) | Fixed in #59 (identified CSV tolerates a NULL respondent; anonymous CSV/summary never read identity) | Closed | `sprint-3` f0ccdde (PR #60) | TEST-11-02, TEST-11-04 PASS; deployed A-19 |
 
 | CHG-05 | F-11/F-12 implementation | Decision | D-10 (anonymous CSV from 3 responses, date only) and D-11 (threshold on the filtered count); SRS v1.4 | FR-17, FR-18, BR-10 | Recorded in F-11/F-12 contracts v1.1; PRs #60, #62 reviewed and approved | Closed | `sprint-3` f0ccdde | TEST-11-02/03, TEST-12-01 |
+| OBS-01 | UAT round 2 (UP2U, 12 Dec) | Observation (cosmetic wording) | CR-01 counter reads "1 edits left" | NFR-06 | Accepted as known limitation (LIM-04) | Accepted | — | — |
+| OBS-02 | UAT round 2 (UP2U, 12 Dec) | Observation (cosmetic wording) | Survey detail header reads "1 responses" | NFR-06 | Accepted as known limitation (LIM-04) | Accepted | — | — |
 
 ## Status at the final release (`sprint-3` = f0ccdde)
-- Open defects: **none known** (critical 0, major 0, minor 0, cosmetic 0). UAT round 2 findings, if any, are added here.
+- Open defects: **none known** (critical 0, major 0, minor 0, cosmetic 0). UAT round 2 (UP2U): 13/13 PASS, **Accepted**, two wording observations OBS-01/02.
 - Open changes: none. Open technical debt: none from the register; see the Final PDF Part D for known limitations.
