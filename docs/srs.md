@@ -5,7 +5,7 @@
 | Course | CPE334 Software Engineering, Semester 1/2026 |
 | Team | EN-020 T&T — Thanyagorn (67070503490), Thanaporn (67070503416) |
 | Theme | 10. Review, Feedback, and Survey System |
-| Version | 1.3 (CR-01; see §8 version history) |
+| Version | 1.4 (Final; see §8 version history) |
 
 ## 1. Stakeholder problem and context
 
@@ -113,6 +113,8 @@ Accounts are created by the seed script. Self-registration is out of scope (spec
 | D-07 | What happens when an owner requests another owner's survey? | 404 Not Found, so the existence of other owners' surveys is not revealed. |
 | D-08 | Does the CSV export identify respondents? (revises D-03) | Yes for **identified** surveys: the owner already knows customers by account (A-01) and needs the export to follow up complaints. Anonymous surveys (F-11) never export identity. The summary page stays without names. |
 | D-09 | How are visit codes delivered? | The owner generates codes in the app and prints them on receipts; the system does not send codes. |
+| D-10 | Can an anonymous survey be exported? | Yes, from 3 responses (BR-10), with only the submission **date** and the answers — no response id, name, email, edit time or visit code — and rows not in submission order. |
+| D-11 | Does the 3-response threshold apply to a date-filtered summary? | Yes. The threshold is checked on the responses inside the chosen range, so a narrow range cannot reveal a single anonymous answer. |
 | A-01 | Customers have an account at the restaurant (loyalty membership). | Assumed for the identified Sprint 1 mode. |
 | A-02 | One restaurant organisation uses the system. | Assumed; multi-tenancy is excluded. |
 
@@ -124,3 +126,4 @@ Accounts are created by the seed script. Self-registration is out of scope (spec
 | 1.1 | 18 Nov 2026 | Student IDs in header corrected | Typo found during Lab 5 (#26) |
 | 1.2 | 24 Nov 2026 | FR-15 and BR-11 made measurable; BR-12, BR-13, BR-14 added; D-08 revises D-03; D-09 added | Sprint 2/3 contracts needed testable rules for multiple choice, CSV safety and duplication; CSV export without identity would not meet the manager's need to follow up complaints |
 | 1.3 | 25 Nov 2026 | CR-01: FR-11 extended, BR-15 added, D-04 revised | Customers need to correct mis-tapped answers shortly after submitting (docs/maintenance/CR-01-edit-response.md) |
+| 1.4 | 12 Dec 2026 | D-10 and D-11 added; no FR/BR/NFR text changed | Decisions taken while implementing F-11/F-12 (#59, #61) that the owner needs to know |
