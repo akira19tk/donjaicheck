@@ -50,6 +50,8 @@ export function AvailableSurveysPage() {
                 <Link className="btn" to={`/responses/${s.responseId}`}>
                   View my answers
                 </Link>
+              ) : s.hasResponded ? (
+                <span className="muted">Answered anonymously</span>
               ) : (
                 <Link className="btn btn-primary" to={`/surveys/${s.id}`}>
                   Answer

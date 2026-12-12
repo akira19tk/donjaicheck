@@ -10,6 +10,7 @@ import { parseId } from "./owner";
 import { closeExpired } from "../lib/closeExpired";
 import { normalizeVisitCode } from "../domain/visitCodes";
 import { isAcceptingResponses } from "../domain/closing";
+import { anonymousTimestamp } from "../domain/anonymity";
 
 export const respondentRouter = Router();
 // Guards are per route (this router is mounted on /api, so a router-wide guard would catch every /api path).
@@ -47,6 +48,8 @@ respondentRouter.get("/surveys", requireAuth, respondentRole, closeExpired, asyn
     include: {
       _count: { select: { questions: true } },
       responses: { where: { respondentId: req.user!.id }, select: { id: true } },
+      // F-11: an anonymous answer is known only through Participation (no response link)
+      participations: { where: { respondentId: req.user!.id }, select: { id: true } },
     },
   });
   res.json({
@@ -55,7 +58,8 @@ respondentRouter.get("/surveys", requireAuth, respondentRole, closeExpired, asyn
       title: s.title,
       description: s.description,
       questionCount: s._count.questions,
-      hasResponded: s.responses.length > 0,
+      anonymous: s.anonymous,
+      hasResponded: s.responses.length > 0 || s.participations.length > 0,
       responseId: s.responses[0]?.id ?? null,
     })),
   });
@@ -68,10 +72,12 @@ respondentRouter.get("/surveys/:id", requireAuth, respondentRole, closeExpired, 
     include: {
       questions: { orderBy: { position: "asc" }, include: { options: { orderBy: { position: "asc" } } } },
       responses: { where: { respondentId: req.user!.id }, select: { id: true } },
+      participations: { where: { respondentId: req.user!.id }, select: { id: true } },
     },
   });
   if (!survey) throw notFound();
   res.json({
+    hasResponded: survey.responses.length > 0 || survey.participations.length > 0,
     survey: {
       id: survey.id,
       title: survey.title,
@@ -79,6 +85,7 @@ respondentRouter.get("/surveys/:id", requireAuth, respondentRole, closeExpired, 
       status: survey.status,
       closesAt: survey.closesAt,
       requiresVisitCode: survey.requiresVisitCode,
+      anonymous: survey.anonymous,
       questions: survey.questions.map((q) => ({
         id: q.id,
         position: q.position,
@@ -106,8 +113,10 @@ respondentRouter.post("/surveys/:id/responses", requireAuth, respondentRole, clo
   if (survey.status !== "PUBLISHED") {
     throw new AppError(409, "SURVEY_NOT_OPEN", "This survey is closed and no longer accepts responses"); // BR-02
   }
-  const existing = await prisma.response.findUnique({ where: { surveyId_respondentId: { surveyId, respondentId } } });
-  if (existing) throw alreadyResponded(); // BR-01
+  const existing = survey.anonymous
+    ? await prisma.participation.findUnique({ where: { surveyId_respondentId: { surveyId, respondentId } } })
+    : await prisma.response.findUnique({ where: { surveyId_respondentId: { surveyId, respondentId } } });
+  if (existing) throw alreadyResponded(); // BR-01 (F-11: through Participation for anonymous surveys)
 
   const result = validateResponse(
     questionsForValidation(survey.questions),
@@ -140,10 +149,14 @@ respondentRouter.post("/surveys/:id/responses", requireAuth, respondentRole, clo
         where: { id: surveyId, status: "PUBLISHED", OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }] },
       });
       if (!open) throw new AppError(409, "SURVEY_NOT_OPEN", "This survey is closed and no longer accepts responses");
+      // F-11 (BR-10): record *that* the respondent answered (unique key = BR-01), then store the answers
+      // with no respondent, a minute-precision time and no other link between the two rows.
+      if (survey.anonymous) await tx.participation.create({ data: { surveyId, respondentId } });
       const response = await tx.response.create({
         data: {
           surveyId,
-          respondentId,
+          respondentId: survey.anonymous ? null : respondentId,
+          ...(survey.anonymous ? { submittedAt: anonymousTimestamp(new Date()) } : {}),
           answers: {
             // F-09: a multiple-choice answer is one Answer row plus one AnswerOption row per selected option.
             create: answerCreate(result.answers),
@@ -154,13 +167,18 @@ respondentRouter.post("/surveys/:id/responses", requireAuth, respondentRole, clo
         // Consume the code in the same transaction; if someone else used it a moment ago, roll everything back.
         const consumed = await tx.visitCode.updateMany({
           where: { code: visitCode, surveyId, usedAt: null },
-          data: { usedAt: new Date(), responseId: response.id },
+          // F-11: an anonymous survey keeps only that the code was used, not by which response.
+          data: { usedAt: new Date(), responseId: survey.anonymous ? null : response.id },
         });
         if (consumed.count === 0) throw visitCodeUsed();
       }
       return response;
     });
-    res.status(201).json({ response: { id: created.id, surveyId, submittedAt: created.submittedAt } });
+    res.status(201).json({
+      response: survey.anonymous
+        ? { surveyId, submittedAt: created.submittedAt } // F-11: nothing that could reopen the answers
+        : { id: created.id, surveyId, submittedAt: created.submittedAt },
+    });
   } catch (e) {
     // Two simultaneous submissions: the unique (surveyId, respondentId) key rejects the second (BR-01).
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw alreadyResponded();

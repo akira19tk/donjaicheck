@@ -38,6 +38,7 @@ export function SurveyEditorPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [requiresVisitCode, setRequiresVisitCode] = useState(false);
+  const [anonymous, setAnonymous] = useState(false);
   const [questions, setQuestions] = useState<DraftQuestion[]>([blankQuestion()]);
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
@@ -57,6 +58,7 @@ export function SurveyEditorPage() {
         setTitle(survey.title);
         setDescription(survey.description);
         setRequiresVisitCode(survey.requiresVisitCode);
+        setAnonymous(survey.anonymous ?? false);
         setQuestions(
           survey.questions.map((q) => ({
             key: nextKey++,
@@ -103,6 +105,7 @@ export function SurveyEditorPage() {
       title,
       description,
       requiresVisitCode,
+      anonymous,
       questions: questions.map(({ text, type, required, options, minSelections, maxSelections }) =>
         type === "MULTIPLE_CHOICE"
           ? { text, type, required, options, minSelections: limit(minSelections), maxSelections: limit(maxSelections) }
@@ -161,6 +164,12 @@ export function SurveyEditorPage() {
           <input type="checkbox" checked={requiresVisitCode} onChange={(e) => setRequiresVisitCode(e.target.checked)} />
           Require a visit code (printed on the receipt) to answer
         </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
+          Anonymous survey — answers are stored without the customer's name; results appear from 3 responses
+        </label>
+        {anonymous && <small className="muted">This setting cannot be changed after publishing.</small>}
+        {fieldErrors.anonymous && <small className="field-error">{fieldErrors.anonymous}</small>}
 
         <h2>Questions ({questions.length}/20)</h2>
         {fieldErrors.questions && <p className="field-error">{fieldErrors.questions}</p>}

@@ -8,6 +8,7 @@ interface SourceSurvey {
   title: string;
   description: string;
   requiresVisitCode: boolean;
+  anonymous?: boolean;
   questions: {
     position: number;
     text: string;
@@ -21,13 +22,14 @@ interface SourceSurvey {
 
 /**
  * BR-14: copy title ("Copy of …", cut to the title limit), description, visit-code setting and every question
- * with its options in position order. Never responses, visit codes or schedule (closesAt / publishedAt / closedAt).
+ * with its options in position order, and the F-11 anonymous setting. Never responses, visit codes or schedule (closesAt / publishedAt / closedAt).
  */
 export function buildDuplicateInput(s: SourceSurvey) {
   return {
     title: `Copy of ${s.title}`.slice(0, LIMITS.titleMax),
     description: s.description,
     requiresVisitCode: s.requiresVisitCode,
+    anonymous: s.anonymous ?? false,
     questions: [...s.questions]
       .sort((a, b) => a.position - b.position)
       .map((q) => ({

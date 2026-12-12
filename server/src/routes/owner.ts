@@ -5,10 +5,12 @@ import { prisma } from "../prisma";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { AppError, notFound, validationFailed } from "../lib/errors";
 import { canTransition, validateSurveyInput, type LifecycleAction, type SurveyInput } from "../domain/surveyRules";
-import { buildSummary } from "../domain/summary";
+import { summaryFromAggregates } from "../domain/summary";
+import { parseDateRange } from "../domain/dateRange";
 import { validateClosesAt } from "../domain/closing";
 import { generateVisitCode, validateCodeCount } from "../domain/visitCodes";
-import { buildCsv } from "../domain/csvExport";
+import { buildAnonymousCsv, buildCsv } from "../domain/csvExport";
+import { ANONYMOUS_MIN_RESPONSES, canShowResults, shuffled } from "../domain/anonymity";
 import { buildDuplicateInput } from "../domain/duplicate";
 import { closeExpired } from "../lib/closeExpired";
 
@@ -52,6 +54,7 @@ export function toSurveyDetail(s: SurveyWithQuestions, responseCount: number, co
     closedAt: s.closedAt,
     closesAt: s.closesAt,
     requiresVisitCode: s.requiresVisitCode,
+    anonymous: s.anonymous,
     visitCodeCount: codes.total,
     usedVisitCodeCount: codes.used,
     responseCount,
@@ -108,6 +111,7 @@ ownerRouter.get("/surveys", async (req, res) => {
       id: s.id,
       title: s.title,
       status: s.status,
+      anonymous: s.anonymous,
       responseCount: counts.get(s.id) ?? 0,
       createdAt: s.createdAt,
       publishedAt: s.publishedAt,
@@ -130,7 +134,7 @@ function validateBody(body: unknown) {
 }
 
 ownerRouter.post("/surveys", async (req, res) => {
-  const { title, description, questions, closesAt, requiresVisitCode } = validateBody(req.body);
+  const { title, description, questions, closesAt, requiresVisitCode, anonymous } = validateBody(req.body);
   const created = await prisma.survey.create({
     data: {
       ownerId: req.user!.id,
@@ -138,6 +142,7 @@ ownerRouter.post("/surveys", async (req, res) => {
       description,
       closesAt,
       requiresVisitCode: requiresVisitCode ?? false,
+      anonymous: anonymous ?? false,
       questions: { create: questionCreate(questions) },
     },
   });
@@ -155,13 +160,14 @@ ownerRouter.put("/surveys/:id", async (req, res) => {
   if (survey.status !== "DRAFT") {
     throw new AppError(409, "SURVEY_NOT_EDITABLE", "Only draft surveys can be edited");
   }
-  const { title, description, questions, closesAt, requiresVisitCode } = validateBody(req.body);
+  // F-11 (AC-11-04): `anonymous` is part of the draft, so after publishing the 409 below also protects it.
+  const { title, description, questions, closesAt, requiresVisitCode, anonymous } = validateBody(req.body);
 
   await prisma.$transaction(async (tx) => {
     // Re-check the status inside the transaction so a concurrent publish wins safely.
     const updated = await tx.survey.updateMany({
       where: { id: survey.id, ownerId: req.user!.id, status: "DRAFT" },
-      data: { title, description, closesAt, requiresVisitCode },
+      data: { title, description, closesAt, requiresVisitCode, anonymous },
     });
     if (updated.count === 0) throw new AppError(409, "SURVEY_NOT_EDITABLE", "Only draft surveys can be edited");
     await tx.question.deleteMany({ where: { surveyId: survey.id } });
@@ -262,6 +268,7 @@ ownerRouter.post("/surveys/:id/duplicate", async (req, res) => {
       title: copy.title,
       description: copy.description,
       requiresVisitCode: copy.requiresVisitCode,
+      anonymous: copy.anonymous,
       questions: {
         create: copy.questions.map((q, i) => ({
           position: i + 1,
@@ -281,6 +288,12 @@ ownerRouter.post("/surveys/:id/duplicate", async (req, res) => {
 // FR-16 / F-10: CSV export of an own survey's responses (BR-06, BR-13)
 ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
   const survey = await loadOwnSurvey(parseId(req.params.id), req.user!.id);
+  if (survey.anonymous) {
+    const count = await prisma.response.count({ where: { surveyId: survey.id } });
+    if (!canShowResults(true, count)) {
+      throw new AppError(409, "NOT_ENOUGH_RESPONSES", `An anonymous survey can be exported from ${ANONYMOUS_MIN_RESPONSES} responses`);
+    }
+  }
   const responses = await prisma.response.findMany({
     where: { surveyId: survey.id },
     orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
@@ -294,8 +307,8 @@ ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
     id: r.id,
     submittedAt: r.submittedAt,
     editedAt: r.editedAt,
-    name: r.respondent.name,
-    email: r.respondent.email,
+    name: r.respondent?.name ?? "",
+    email: r.respondent?.email ?? "",
     visitCode: r.visitCode?.code ?? null,
     values: survey.questions.map((q) => {
       const a = r.answers.find((x) => x.questionId === q.id);
@@ -309,7 +322,10 @@ ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
       return a.textValue;
     }),
   }));
-  const csv = buildCsv(survey.questions, rows, { includeVisitCode: survey.requiresVisitCode });
+  // F-11: anonymous surveys never export identity, response ids, edit or visit-code columns (NFR-08).
+  const csv = survey.anonymous
+    ? buildAnonymousCsv(survey.questions, rows.map((r) => ({ submittedAt: r.submittedAt, values: r.values })))
+    : buildCsv(survey.questions, rows, { includeVisitCode: survey.requiresVisitCode });
   res
     .status(200)
     .set({
@@ -320,35 +336,65 @@ ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
     .send(csv);
 });
 
-// FR-12 / F-06: aggregate summary of an own survey (BR-06)
+// FR-12 / F-06 / F-12: aggregate summary of an own survey (BR-06), optionally for a Bangkok date range (FR-18).
+// NFR-05: counts are computed by the database (GROUP BY); only text answers are loaded as rows.
 ownerRouter.get("/surveys/:id/summary", async (req, res) => {
   const survey = await loadOwnSurvey(parseId(req.params.id), req.user!.id);
-  const [responseCount, answers] = await Promise.all([
-    prisma.response.count({ where: { surveyId: survey.id } }),
+  const range = parseDateRange(req.query.from, req.query.to);
+  if (!range.ok) throw validationFailed(range.details);
+  const { start, end, from, to } = range.value;
+  const submittedAt = start || end ? { ...(start ? { gte: start } : {}), ...(end ? { lt: end } : {}) } : undefined;
+  const responseWhere: Prisma.ResponseWhereInput = { surveyId: survey.id, ...(submittedAt ? { submittedAt } : {}) };
+  const answerWhere: Prisma.AnswerWhereInput = { response: responseWhere };
+
+  const responseCount = await prisma.response.count({ where: responseWhere });
+  const head = {
+    survey: { id: survey.id, title: survey.title, status: survey.status, anonymous: survey.anonymous },
+    responseCount,
+    range: from || to ? { from, to } : null,
+  };
+  // F-11 (BR-10): an anonymous survey shows nothing until it has enough responses (in the chosen range too).
+  if (!canShowResults(survey.anonymous, responseCount)) {
+    res.json({ ...head, hidden: true, minResponses: ANONYMOUS_MIN_RESPONSES });
+    return;
+  }
+  const textQuestionIds = survey.questions.filter((q) => q.type === "TEXT").map((q) => q.id);
+  const multiQuestionIds = survey.questions.filter((q) => q.type === "MULTIPLE_CHOICE").map((q) => q.id);
+  const [ratings, choices, multiAnswered, selections, texts] = await Promise.all([
+    prisma.answer.groupBy({ by: ["questionId", "ratingValue"], where: { ...answerWhere, ratingValue: { not: null } }, _count: { _all: true } }),
+    prisma.answer.groupBy({ by: ["questionId", "optionId"], where: { ...answerWhere, optionId: { not: null } }, _count: { _all: true } }),
+    prisma.answer.groupBy({
+      by: ["questionId"],
+      where: { ...answerWhere, questionId: { in: multiQuestionIds }, selections: { some: {} } },
+      _count: { _all: true },
+    }),
+    prisma.answerOption.groupBy({ by: ["optionId"], where: { answer: answerWhere }, _count: { _all: true } }),
     prisma.answer.findMany({
-      where: { response: { surveyId: survey.id } },
-      select: {
-        questionId: true,
-        ratingValue: true,
-        optionId: true,
-        textValue: true,
-        selections: { select: { optionId: true } },
-        response: { select: { submittedAt: true } },
-      },
+      where: { ...answerWhere, questionId: { in: textQuestionIds }, textValue: { not: null } },
+      select: { questionId: true, textValue: true },
+      orderBy: [{ response: { submittedAt: "desc" } }, { id: "desc" }],
     }),
   ]);
+  const questions = summaryFromAggregates(
+    survey.questions.map((q) => ({
+      id: q.id,
+      position: q.position,
+      text: q.text,
+      type: q.type,
+      options: q.options.map((o) => ({ id: o.id, label: o.label })),
+    })),
+    {
+      ratings: ratings.map((r) => ({ questionId: r.questionId, value: r.ratingValue!, count: r._count._all })),
+      choices: choices.map((r) => ({ questionId: r.questionId, optionId: r.optionId!, count: r._count._all })),
+      multiAnswered: multiAnswered.map((r) => ({ questionId: r.questionId, count: r._count._all })),
+      selections: selections.map((r) => ({ optionId: r.optionId, count: r._count._all })),
+      texts: texts.map((t) => ({ questionId: t.questionId, text: t.textValue! })),
+    }
+  );
   res.json({
-    survey: { id: survey.id, title: survey.title, status: survey.status },
-    responseCount,
-    questions: buildSummary(
-      survey.questions.map((q) => ({
-        id: q.id,
-        position: q.position,
-        text: q.text,
-        type: q.type,
-        options: q.options.map((o) => ({ id: o.id, label: o.label })),
-      })),
-      answers.map((a) => ({ ...a, optionIds: a.selections.map((x) => x.optionId), submittedAt: a.response.submittedAt }))
-    ),
+    ...head,
+    hidden: false,
+    // F-11: text answers of an anonymous survey are shuffled per request (no submission order).
+    questions: survey.anonymous ? questions.map((q) => ("texts" in q ? { ...q, texts: shuffled(q.texts) } : q)) : questions,
   });
 });
