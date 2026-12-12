@@ -13,10 +13,22 @@ Version 1.0 (Sprint 1 baseline). Requirements: [srs.md](srs.md). Features: [feat
 The team reuses the stack from Labs 1–4 (Node, React, PostgreSQL, Prisma) so the course Starter Kit for Docker, CI and GCP applies directly.
 
 ```mermaid
-flowchart LR
-  B[Browser<br/>React SPA] -- HTTPS JSON + cookie dc_session --> A[Express API<br/>/api/*]
-  A -- Prisma --> D[(PostgreSQL)]
-  A -- serves built SPA --> B
+erDiagram
+  User ||--o{ Session : has
+  User ||--o{ Survey : owns
+  User |o--o{ Response : "submits (NULL if anonymous)"
+  User ||--o{ Participation : "has answered"
+  Survey ||--o{ Question : contains
+  Question ||--o{ QuestionOption : offers
+  Survey ||--o{ Response : receives
+  Survey ||--o{ Participation : "answered by"
+  Survey ||--o{ VisitCode : issues
+  Response ||--o{ Answer : contains
+  Response |o--o| VisitCode : "used (identified only)"
+  Question ||--o{ Answer : answered_by
+  QuestionOption ||--o{ Answer : chosen_in
+  Answer ||--o{ AnswerOption : selects
+  QuestionOption ||--o{ AnswerOption : selected_in
 ```
 
 **Communication.** The browser calls `/api/*` with a session cookie. In development Vite (port 5173) proxies `/api` to Express (port 3000). In production one container runs Express, which serves the built SPA and the API on `PORT`.
@@ -57,10 +69,13 @@ erDiagram
 |---|---|---|
 | User | id, name, email, passwordHash, role (`SURVEY_OWNER` \| `RESPONDENT`), createdAt | email unique (lower-cased); passwordHash bcrypt |
 | Session | tokenHash (PK), userId → User, createdAt, expiresAt | cascade delete with user; index on expiresAt |
-| Survey | id, ownerId → User, title, description, status (`DRAFT` \| `PUBLISHED` \| `CLOSED`), createdAt, updatedAt, publishedAt?, closedAt? | ownership link for BR-06; status changes only via lifecycle endpoints (BR-04) |
-| Question | id, surveyId → Survey, position, text, type (`RATING` \| `SINGLE_CHOICE` \| `TEXT`), required | unique (surveyId, position); cascade delete with survey |
+| Survey | id, ownerId → User, title, description, status (`DRAFT` \| `PUBLISHED` \| `CLOSED`), createdAt, updatedAt, publishedAt?, closedAt?, closesAt? (F-08), requiresVisitCode (F-07), anonymous (F-11) | ownership link for BR-06; status changes only via lifecycle endpoints (BR-04); `anonymous` fixed after publish |
+| Question | id, surveyId → Survey, position, text, type (`RATING` \| `SINGLE_CHOICE` \| `MULTIPLE_CHOICE` \| `TEXT`), required, minSelections?, maxSelections? (F-09) | unique (surveyId, position); cascade delete with survey |
 | QuestionOption | id, questionId → Question, position, label | unique (questionId, label) |
-| Response | id, surveyId → Survey, respondentId → User, submittedAt, editedAt, editCount (CR-01) | **unique (surveyId, respondentId)** — BR-01 |
+| Response | id, surveyId → Survey, respondentId? → User (NULL for anonymous surveys), submittedAt (minute precision if anonymous), editedAt, editCount (CR-01) | **unique (surveyId, respondentId)** — BR-01 for identified surveys |
+| Participation (F-11) | id, surveyId → Survey, respondentId → User | **unique (surveyId, respondentId)** — BR-01 for anonymous surveys; no column links it to a Response and no owner endpoint reads it (NFR-08) |
+| VisitCode (F-07) | id, surveyId → Survey, code (8 chars, unique), createdAt, usedAt?, responseId? → Response | single use (BR-09); `responseId` stays NULL for anonymous surveys |
+| AnswerOption (F-09) | answerId → Answer, optionId → QuestionOption | composite PK; one row per selected option |
 | Answer | id, responseId → Response, questionId → Question, ratingValue?, optionId? → QuestionOption, textValue? | unique (responseId, questionId); CHECK ratingValue 1–5 |
 
 **Database setup.** `prisma migrate deploy` applies committed migrations (`init`, `surveys`, `responses`); migrations only add tables/columns so an older image still works after a rollback (Lab 5). The `responses` migration adds a hand-written CHECK constraint `Answer_ratingValue_range` (1–5). `npm run prisma:seed` is idempotent (existing users and surveys are kept) and creates 2 owners (password `ADMIN_PASSWORD`); when `SEED_DEMO_DATA=true` it also creates 3 respondents (password `DEMO_USER_PASSWORD`), one published sample survey ("Dinner experience at Donjai Siam") and one draft. The seed stops with an error if a required password variable is missing.
@@ -105,7 +120,11 @@ Detailed endpoint contracts are in the Sprint 1 feature contracts.
 | Create survey | POST /api/owner/surveys | 401 | 403 | ✅ (becomes owner) |
 | Read / edit draft | GET, PUT /api/owner/surveys/:id | 401 | 403 | ✅ own only, else 404 |
 | Publish / close | POST /api/owner/surveys/:id/publish, /close | 401 | 403 | ✅ own only, else 404 |
-| Summary | GET /api/owner/surveys/:id/summary | 401 | 403 | ✅ own only, else 404 |
+| Summary (F-12 `?from&to`) | GET /api/owner/surveys/:id/summary | 401 | 403 | ✅ own only, else 404; 400 bad range |
+| Closing time (F-08) | PUT /api/owner/surveys/:id/closing | 401 | 403 | ✅ own only, else 404 |
+| Visit codes (F-07) | GET, POST /api/owner/surveys/:id/visit-codes | 401 | 403 | ✅ own only, else 404 |
+| CSV export (F-10) | GET /api/owner/surveys/:id/export.csv | 401 | 403 | ✅ own only, else 404; anonymous: 409 below 3 |
+| Duplicate (F-13) | POST /api/owner/surveys/:id/duplicate | 401 | 403 | ✅ own only, else 404 |
 | List published surveys | GET /api/surveys | 401 | ✅ | 403 |
 | Read published survey | GET /api/surveys/:id | 401 | ✅ PUBLISHED/CLOSED only | 403 |
 | Submit response | POST /api/surveys/:id/responses | 401 | ✅ once (BR-01/02/03) | 403 |
@@ -135,6 +154,7 @@ Ownership is enforced in the query itself (`where: { id, ownerId: currentUser.id
 | ADMIN_PASSWORD | Initial password of the seeded survey owners | Yes | `.env` (your own value) | Secret Manager (generated) |
 | DEMO_USER_PASSWORD | Password of the seeded demo respondents | Yes | `.env` (your own value) | Secret Manager (generated) |
 | SEED_DEMO_DATA | Create demo respondents and sample surveys | No | `true` | `true` for the Lab 6 UAT demo |
+| SEED_PERF_DATA | Create the PERF-01 survey with 500 synthetic responses (NFR-05) | No | unset | set once on a migrate-job execution |
 
 `.env` is in `.gitignore`; only `.env.example` with placeholders is committed. No secret is placed in client code (Vite only exposes `VITE_*` variables, none of which are secret).
 
@@ -143,7 +163,8 @@ Ownership is enforced in the query itself (`where: { id, ownerId: currentUser.id
 - **Docker**: one multi-stage image — build client, build server, runtime stage with server `dist`, `prisma/`, production `node_modules` and client `dist`; runs as non-root on `PORT`.
 - **GCP**: Artifact Registry (images tagged with commit SHA) → Cloud Run service (min 0, max 3 instances) → Cloud SQL for PostgreSQL 16 via Unix socket; secrets in Secret Manager; migrations run as a separate Cloud Run job before the service update.
 - **CI/CD**: GitHub Actions runs tests and Docker build on every PR into `staging` and `main`; a ruleset makes the check required; merging into `main` deploys through Workload Identity Federation (no JSON keys).
-- **Durability**: no file or session is stored in the container; everything lives in PostgreSQL (NFR-04).
+- **Durability**: no file or session is stored in the container; everything lives in PostgreSQL (NFR-04). Re-checked on 12 Dec 2026 by restarting the service (revision 00009-l4r → 00010-q7v) and reading the same 500 responses.
+- **Caching** (DEBT-02): `index.html` and SPA routes are sent with `Cache-Control: no-cache`; hashed `/assets/*` with `public, max-age=31536000, immutable`.
 
 ## Version history
 
@@ -152,3 +173,4 @@ Ownership is enforced in the query itself (`where: { id, ownerId: currentUser.id
 | 1.0 | 2026-11-13 | Initial system design for Sprint 1 baseline | Team EN-020 T&T |
 | 1.1 | 2026-11-14 | Implementation alignment: Prisma 7 with the pg driver adapter; seed variables `ADMIN_PASSWORD`, `DEMO_USER_PASSWORD`, `SEED_DEMO_DATA` replace `SEED_PASSWORD` (same names as the Lab 5 Starter Kit); `CLIENT_ORIGIN` removed because the Vite dev proxy and the production build are same-origin; `summary.ts` added to the domain layer. | Team EN-020 T&T |
 | 1.2 | 2026-11-25 | CR-01: PUT /api/responses/:id row in §5; `Response.editedAt`, `Response.editCount` (data model). | Team EN-020 T&T |
+| 1.3 | 2026-12-12 | Final: full data model incl. VisitCode, AnswerOption, Participation and F-11 nullable respondent; permission rows for all Sprint 2–3 endpoints; SEED_PERF_DATA; caching and restart check. | Team EN-020 T&T |
