@@ -112,9 +112,11 @@ export function AnswerSurveyPage() {
       if (err instanceof ApiError) {
         const fe = Object.fromEntries(err.details.map((d) => [d.field, d.message]));
         // F-07: code problems come back as error codes, shown next to the code field.
-        if (err.code === "INVALID_VISIT_CODE" || err.code === "VISIT_CODE_USED") fe.visitCode = err.message;
+        const codeProblem = err.code === "INVALID_VISIT_CODE" || err.code === "VISIT_CODE_USED";
+        if (codeProblem) fe.visitCode = err.message;
         setFieldErrors(fe);
-        setError(err.code === "VALIDATION_FAILED" ? "Please answer the highlighted questions." : err.message);
+        // DEF-04: a visit-code problem is shown once, next to the field, not again in the banner.
+        setError(err.code === "VALIDATION_FAILED" ? "Please answer the highlighted questions." : codeProblem ? null : err.message);
       } else setError("Cannot reach the server.");
       window.scrollTo?.({ top: 0 });
     } finally {

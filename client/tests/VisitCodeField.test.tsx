@@ -37,7 +37,9 @@ describe("Visit code field (F-07)", () => {
     const field = await screen.findByLabelText(/visit code/i);
     await userEvent.type(field, "ab3k-9qxz");
     await userEvent.click(screen.getByRole("button", { name: /submit answers/i }));
-    expect(await screen.findAllByText("This visit code has already been used")).not.toHaveLength(0);
+    // DEF-04: the message appears once, next to the field (not again in the banner)
+    expect(await screen.findAllByText("This visit code has already been used")).toHaveLength(1);
+    expect(screen.getByText("This visit code has already been used").tagName).toBe("SMALL");
     expect(posted[0]).toMatchObject({ visitCode: "ab3k-9qxz" });
     expect(screen.getByLabelText(/visit code/i)).toHaveValue("ab3k-9qxz");
   });
