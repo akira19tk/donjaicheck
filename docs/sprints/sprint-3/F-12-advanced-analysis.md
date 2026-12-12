@@ -4,7 +4,7 @@
 |---|---|
 | Requirements | FR-18, NFR-05, BR-06 |
 | Depends on | F-06, F-09 |
-| Version | 1.0 (pre-implementation) |
+| Version | 1.1 (1.0 pre-implementation, 25 Nov; 1.1 implementation, 12 Dec) |
 
 ## Behaviour and workflow
 1. The summary page gets **From** and **To** date pickers (Asia/Bangkok dates). Applying them reloads the summary for responses submitted in `[from 00:00, to 23:59:59.999]` local time.
@@ -30,3 +30,24 @@ NFR-05: summary for a survey with 500 responses returns in ≤ 1 s p95 on the de
 
 ## Planned tests
 TEST-U-12 (`parseDateRange`), TEST-12-01, TEST-12-02 (API), TEST-E2E-04 (filter + bars), PERF-01 (NFR-05 script).
+
+## Implementation (v1.1)
+| Part | File |
+|---|---|
+| Rule | `server/src/domain/dateRange.ts` (`parseDateRange`, Bangkok days, inclusive, ≤ 366 days) |
+| Aggregation | `summaryFromAggregates` in `server/src/domain/summary.ts`; `GET …/summary` uses `groupBy` for ratings, options and multiple-choice selections, loads only text answers |
+| Anonymous surveys | The F-11 threshold of 3 responses applies to the filtered count, so a narrow range cannot reveal one answer |
+| UI | From/To date inputs, Apply/Clear, "N responses between …" line; bars with count and % (F-06 bars reused) |
+| Tests | TEST-U-12 `server/tests/unit/dateRange.test.ts`; TEST-12-01/02 `server/tests/api/f12-analysis.test.ts`; TEST-UI-12 `client/tests/DateFilter.test.tsx` |
+| PERF-01 | `deploy/perf_summary.py` (offline tests `deploy/tests/test_perf.py`); data from `SEED_PERF_DATA=true` in `server/prisma/seed.ts` |
+
+## PERF-01 procedure (Cloud Shell)
+1. Seed once: `gcloud run jobs execute donjaicheck-migrate --region asia-southeast1 --update-env-vars SEED_PERF_DATA=true --wait`
+2. Measure: `PERF_EMAIL=manager@donjai.test PERF_PASSWORD="$(gcloud secrets versions access latest --secret=donjaicheck-admin-password)" python3 deploy/perf_summary.py https://donjaicheck-kkb2behi3a-as.a.run.app`
+3. Record p50/p95/max and the deployed revision; the script exits 1 when p95 > 1000 ms.
+
+## Version history
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 25 Nov 2026 | Pre-implementation contract (Deliverable 2) |
+| 1.1 | 12 Dec 2026 | #61: implementation files, filtered anonymous threshold, PERF-01 seed and procedure, UI test TEST-UI-12 |
