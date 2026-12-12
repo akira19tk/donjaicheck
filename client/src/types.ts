@@ -32,6 +32,8 @@ export interface SurveyDetail {
   closedAt: string | null;
   closesAt: string | null;
   requiresVisitCode: boolean;
+  /** F-11: responses stored without identity; fixed after publishing */
+  anonymous: boolean;
   visitCodeCount: number;
   usedVisitCodeCount: number;
   responseCount: number;
@@ -42,6 +44,7 @@ export interface SurveyListItem {
   id: number;
   title: string;
   status: SurveyStatus;
+  anonymous?: boolean;
   responseCount: number;
   createdAt: string;
   publishedAt: string | null;

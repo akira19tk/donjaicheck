@@ -26,7 +26,8 @@ Version 1.1 (1.0 pre-implementation; 1.1: F-13 implemented — TEST-U-13, TEST-1
 | Test IDs | File |
 |---|---|
 | TEST-U-13, TEST-13-01…05 | `server/tests/unit/duplicate.test.ts`, `server/tests/api/f13-duplicate.test.ts` |
-| TEST-U-11, TEST-11-01…05 | `server/tests/unit/anonymity.test.ts`, `server/tests/api/f11-anonymous.test.ts` |
+| TEST-U-11, TEST-11-01…05 | `server/tests/unit/anonymity.test.ts`, `server/tests/api/f11-anonymous.test.ts` (implemented, #59) |
+| TEST-UI-11 | `client/tests/Anonymous.test.tsx` (implemented, #59) |
 | TEST-U-12, TEST-12-01…02 | `server/tests/unit/dateRange.test.ts`, `server/tests/api/f12-analysis.test.ts` |
 
 ## Implementation order and target dates
