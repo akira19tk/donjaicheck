@@ -5,7 +5,8 @@ import { prisma } from "../prisma";
 import { requireAuth, requireRole } from "../middleware/auth";
 import { AppError, notFound, validationFailed } from "../lib/errors";
 import { canTransition, validateSurveyInput, type LifecycleAction, type SurveyInput } from "../domain/surveyRules";
-import { buildSummary } from "../domain/summary";
+import { summaryFromAggregates } from "../domain/summary";
+import { parseDateRange } from "../domain/dateRange";
 import { validateClosesAt } from "../domain/closing";
 import { generateVisitCode, validateCodeCount } from "../domain/visitCodes";
 import { buildAnonymousCsv, buildCsv } from "../domain/csvExport";
@@ -335,39 +336,61 @@ ownerRouter.get("/surveys/:id/export.csv", async (req, res) => {
     .send(csv);
 });
 
-// FR-12 / F-06: aggregate summary of an own survey (BR-06)
+// FR-12 / F-06 / F-12: aggregate summary of an own survey (BR-06), optionally for a Bangkok date range (FR-18).
+// NFR-05: counts are computed by the database (GROUP BY); only text answers are loaded as rows.
 ownerRouter.get("/surveys/:id/summary", async (req, res) => {
   const survey = await loadOwnSurvey(parseId(req.params.id), req.user!.id);
-  const [responseCount, answers] = await Promise.all([
-    prisma.response.count({ where: { surveyId: survey.id } }),
-    prisma.answer.findMany({
-      where: { response: { surveyId: survey.id } },
-      select: {
-        questionId: true,
-        ratingValue: true,
-        optionId: true,
-        textValue: true,
-        selections: { select: { optionId: true } },
-        response: { select: { submittedAt: true } },
-      },
-    }),
-  ]);
-  const head = { survey: { id: survey.id, title: survey.title, status: survey.status, anonymous: survey.anonymous }, responseCount };
-  // F-11 (BR-10): an anonymous survey shows nothing until it has enough responses.
+  const range = parseDateRange(req.query.from, req.query.to);
+  if (!range.ok) throw validationFailed(range.details);
+  const { start, end, from, to } = range.value;
+  const submittedAt = start || end ? { ...(start ? { gte: start } : {}), ...(end ? { lt: end } : {}) } : undefined;
+  const responseWhere: Prisma.ResponseWhereInput = { surveyId: survey.id, ...(submittedAt ? { submittedAt } : {}) };
+  const answerWhere: Prisma.AnswerWhereInput = { response: responseWhere };
+
+  const responseCount = await prisma.response.count({ where: responseWhere });
+  const head = {
+    survey: { id: survey.id, title: survey.title, status: survey.status, anonymous: survey.anonymous },
+    responseCount,
+    range: from || to ? { from, to } : null,
+  };
+  // F-11 (BR-10): an anonymous survey shows nothing until it has enough responses (in the chosen range too).
   if (!canShowResults(survey.anonymous, responseCount)) {
     res.json({ ...head, hidden: true, minResponses: ANONYMOUS_MIN_RESPONSES });
     return;
   }
-  const questions = buildSummary(
-      survey.questions.map((q) => ({
-        id: q.id,
-        position: q.position,
-        text: q.text,
-        type: q.type,
-        options: q.options.map((o) => ({ id: o.id, label: o.label })),
-      })),
-      answers.map((a) => ({ ...a, optionIds: a.selections.map((x) => x.optionId), submittedAt: a.response.submittedAt }))
-    );
+  const textQuestionIds = survey.questions.filter((q) => q.type === "TEXT").map((q) => q.id);
+  const multiQuestionIds = survey.questions.filter((q) => q.type === "MULTIPLE_CHOICE").map((q) => q.id);
+  const [ratings, choices, multiAnswered, selections, texts] = await Promise.all([
+    prisma.answer.groupBy({ by: ["questionId", "ratingValue"], where: { ...answerWhere, ratingValue: { not: null } }, _count: { _all: true } }),
+    prisma.answer.groupBy({ by: ["questionId", "optionId"], where: { ...answerWhere, optionId: { not: null } }, _count: { _all: true } }),
+    prisma.answer.groupBy({
+      by: ["questionId"],
+      where: { ...answerWhere, questionId: { in: multiQuestionIds }, selections: { some: {} } },
+      _count: { _all: true },
+    }),
+    prisma.answerOption.groupBy({ by: ["optionId"], where: { answer: answerWhere }, _count: { _all: true } }),
+    prisma.answer.findMany({
+      where: { ...answerWhere, questionId: { in: textQuestionIds }, textValue: { not: null } },
+      select: { questionId: true, textValue: true },
+      orderBy: [{ response: { submittedAt: "desc" } }, { id: "desc" }],
+    }),
+  ]);
+  const questions = summaryFromAggregates(
+    survey.questions.map((q) => ({
+      id: q.id,
+      position: q.position,
+      text: q.text,
+      type: q.type,
+      options: q.options.map((o) => ({ id: o.id, label: o.label })),
+    })),
+    {
+      ratings: ratings.map((r) => ({ questionId: r.questionId, value: r.ratingValue!, count: r._count._all })),
+      choices: choices.map((r) => ({ questionId: r.questionId, optionId: r.optionId!, count: r._count._all })),
+      multiAnswered: multiAnswered.map((r) => ({ questionId: r.questionId, count: r._count._all })),
+      selections: selections.map((r) => ({ optionId: r.optionId, count: r._count._all })),
+      texts: texts.map((t) => ({ questionId: t.questionId, text: t.textValue! })),
+    }
+  );
   res.json({
     ...head,
     hidden: false,
