@@ -52,7 +52,7 @@ describe("F-11 anonymous mode", () => {
 
     const again = await api.post(`/api/surveys/${s.id}/responses`, { answers: answers(s, 2, "again") }, cR[0]);
     expect(again.status).toBe(409);
-    expect(again.body.error.code).toBe("ALREADY_RESPONDED");
+    expect(again.body.code).toBe("ALREADY_RESPONDED");
 
     const stored = await prisma.response.findMany({ where: { surveyId: s.id } });
     expect(stored).toHaveLength(1);
@@ -112,7 +112,7 @@ describe("F-11 anonymous mode", () => {
     expect(hidden.body.questions).toBeUndefined();
     const blocked = await api.get(`/api/owner/surveys/${s.id}/export.csv`, cO);
     expect(blocked.status).toBe(409);
-    expect(blocked.body.error.code).toBe("NOT_ENOUGH_RESPONSES");
+    expect(blocked.body.code).toBe("NOT_ENOUGH_RESPONSES");
 
     expect((await api.post(`/api/surveys/${s.id}/responses`, { answers: answers(s, 5, "y") }, cR[2])).status).toBe(201);
     const shown = await api.get(`/api/owner/surveys/${s.id}/summary`, cO);
@@ -129,7 +129,7 @@ describe("F-11 anonymous mode", () => {
     const id = draft.body.survey.id as number;
     const bad = await api.put(`/api/owner/surveys/${id}`, body({ anonymous: "yes" }), cO);
     expect(bad.status).toBe(400);
-    expect(bad.body.error.details).toContainEqual(expect.objectContaining({ field: "anonymous" }));
+    expect(bad.body.details).toContainEqual(expect.objectContaining({ field: "anonymous" }));
     const off = await api.put(`/api/owner/surveys/${id}`, body({ anonymous: false }), cO);
     expect(off.status).toBe(200);
     expect(off.body.survey.anonymous).toBe(false);
@@ -137,7 +137,7 @@ describe("F-11 anonymous mode", () => {
     const s = await createPublished({ title: "Locked anonymity" });
     const change = await api.put(`/api/owner/surveys/${s.id}`, body({ anonymous: false }), cO);
     expect(change.status).toBe(409);
-    expect(change.body.error.code).toBe("SURVEY_NOT_EDITABLE");
+    expect(change.body.code).toBe("SURVEY_NOT_EDITABLE");
     expect((await prisma.survey.findUniqueOrThrow({ where: { id: s.id } })).anonymous).toBe(true);
   });
 

@@ -56,3 +56,25 @@ export function buildCsv(questions: CsvQuestion[], rows: CsvRow[], opts: { inclu
   }
   return "﻿" + lines.join("\r\n") + "\r\n";
 }
+
+export interface AnonymousCsvRow {
+  submittedAt: Date;
+  values: (string | number | null)[];
+}
+
+/**
+ * F-11 (BR-10, NFR-08): export of an anonymous survey. No response id, name, email, edit time or visit code;
+ * the date only (Bangkok), rows sorted by date and then by content so the order does not follow submission order.
+ */
+export function buildAnonymousCsv(questions: CsvQuestion[], rows: AnonymousCsvRow[]): string {
+  const header = ["submitted_date", ...questions.map((q) => `Q${q.position} ${q.text}`)];
+  const body = rows
+    .map((r) => [bangkokDate(r.submittedAt), ...r.values.map(escapeCsvCell)].join(","))
+    .sort();
+  return "\uFEFF" + [header.map(escapeCsvCell).join(","), ...body].join("\r\n") + "\r\n";
+}
+
+/** YYYY-MM-DD in Asia/Bangkok (UTC+7, no daylight saving). */
+export function bangkokDate(d: Date): string {
+  return new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+}
