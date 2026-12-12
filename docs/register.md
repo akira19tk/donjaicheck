@@ -1,6 +1,6 @@
 # Donjaicheck — Change and defect register
 
-Version 1.0 (Deliverable 2, 25 Nov 2026). One row per finding or approved change since the Sprint 1 baseline (tag `sprint-1` = `022a45e`).
+Version 2.0 (Final Delivery, 12 Dec 2026). One row per finding or approved change since the Sprint 1 baseline (tag `sprint-1` = `022a45e`).
 **Status** values: *Closed* = fixed/applied and re-tested; *Accepted* = recorded decision, no code change; *Open* = still to do.
 
 | ID | Source | Type | Description | Affected requirement | Decision | Status | Release fixed / applied | Re-test |
@@ -13,10 +13,12 @@ Version 1.0 (Deliverable 2, 25 Nov 2026). One row per finding or approved change
 | CHG-04 | F-08 implementation | Contract revision | Closing time set on the detail page only (not in the editor); API unchanged. | FR-14 | Approved in F-08 PR review | Closed | F-08 contract v1.1 | TEST-08-01…06 |
 | CR-01 | Lab 7 maintenance | Requirement change | Respondents may correct their response within 30 min, max 3 times, while the survey is open (revises D-04, adds BR-15). | FR-11, BR-15 | Approved by both students in the CR-01 Issue | Closed | tag `sprint-2` | TEST-05-09…12, TEST-U-15, E2E-03 |
 | DEF-03 | F-08 GREEN run on a Bangkok-time database (PR #42) | Defect found before merge (major) | `closeExpiredSurveys()` compared UTC timestamps with `NOW()` in the session time zone, closing surveys 7 h early. | FR-14, BR-11 | Fix before merge: compare with `NOW() AT TIME ZONE 'UTC'` | Closed | PR #42 (e9c9d40) | Full suite under TZ Asia/Bangkok: pass |
-| DEF-04 | F-07 manual check (25 Nov) | Defect (cosmetic) | A used/invalid visit code message is shown twice (under the field and in the form banner). | NFR-06 | Fixed in #63: code errors only next to the field | Fixed | release after `d2-rc` | VisitCodeField.test.tsx PASS (single message) |
-| DEBT-02 | Post-deploy check of `sprint-2` (25 Nov 23:08) | Technical debt | A browser tab opened before a deploy keeps the old client bundle until a hard refresh (`index.html` cache). | NFR-04 | Fixed in #63: `index.html` and SPA routes `no-cache`, `/assets/*` immutable for 1 year | Fixed | release after `d2-rc` | TEST-DEBT-02 PASS; header re-check on the deployed release |
-| DEBT-01 | D2 review | Technical debt | F-11 anonymous mode will make `Response.respondentId` nullable; CSV/summary code assumes identity today. | FR-17, NFR-08 | Handle in F-11 contract (already listed in its Data section) | Fixed in #59 (identified CSV tolerates a NULL respondent; anonymous CSV/summary never read identity) | release after `d2-rc` | TEST-11-02, TEST-11-04 PASS |
+| DEF-04 | F-07 manual check (25 Nov) | Defect (cosmetic) | A used/invalid visit code message is shown twice (under the field and in the form banner). | NFR-06 | Fixed in #63: code errors only next to the field | Closed | `sprint-3` f0ccdde (PR #64) | VisitCodeField.test.tsx PASS (single message); UAT round 2 N-01 |
+| DEBT-02 | Post-deploy check of `sprint-2` (25 Nov 23:08) | Technical debt | A browser tab opened before a deploy keeps the old client bundle until a hard refresh (`index.html` cache). | NFR-04 | Fixed in #63: `index.html` and SPA routes `no-cache`, `/assets/*` immutable for 1 year | Closed | `sprint-3` f0ccdde (PR #64) | TEST-DEBT-02 PASS; deployed `curl -sI /` → `cache-control: no-cache` (12 Dec) |
+| DEBT-01 | D2 review | Technical debt | F-11 anonymous mode will make `Response.respondentId` nullable; CSV/summary code assumes identity today. | FR-17, NFR-08 | Handle in F-11 contract (already listed in its Data section) | Fixed in #59 (identified CSV tolerates a NULL respondent; anonymous CSV/summary never read identity) | Closed | `sprint-3` f0ccdde (PR #60) | TEST-11-02, TEST-11-04 PASS; deployed A-19 |
 
-## Status at the Deliverable 2 release candidate
-- Open defects: critical 0, major 0, minor 0, cosmetic 1 (DEF-04, known limitation).
-- Open changes: none. Open technical debt: DEBT-01 (scheduled with F-11), DEBT-02 (Sprint 3).
+| CHG-05 | F-11/F-12 implementation | Decision | D-10 (anonymous CSV from 3 responses, date only) and D-11 (threshold on the filtered count); SRS v1.4 | FR-17, FR-18, BR-10 | Recorded in F-11/F-12 contracts v1.1; PRs #60, #62 reviewed and approved | Closed | `sprint-3` f0ccdde | TEST-11-02/03, TEST-12-01 |
+
+## Status at the final release (`sprint-3` = f0ccdde)
+- Open defects: **none known** (critical 0, major 0, minor 0, cosmetic 0). UAT round 2 findings, if any, are added here.
+- Open changes: none. Open technical debt: none from the register; see the Final PDF Part D for known limitations.

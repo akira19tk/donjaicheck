@@ -1,6 +1,6 @@
 # Donjaicheck — Feature Inventory
 
-Version 1.2 (Deliverable 2). Requirement IDs refer to [srs.md](srs.md). Status column added in 1.2.
+Version 1.3 (Final Delivery). Requirement IDs refer to [srs.md](srs.md).
 
 | ID | Feature / responsibility | Description | Requirements | Depends on | Sprint |
 |---|---|---|---|---|---|
@@ -13,25 +13,28 @@ Version 1.2 (Deliverable 2). Requirement IDs refer to [srs.md](srs.md). Status c
 | F-07 | Visit-code eligibility | Owner generates single-use visit codes; respondents must enter one to answer a restricted survey. | FR-13, BR-09 | F-05 | 2 |
 | F-08 | Scheduled closing | Optional `closesAt`; responses rejected after it; status shown as CLOSED. | FR-14, BR-11 | F-04 | 2 |
 | F-09 | Multiple-choice questions | New question type with min/max selections and aggregate counts. | FR-15, BR-12, BR-03 (extended) | F-03, F-06 | 2 |
-| F-10 | CSV export | Owner downloads responses of own survey as CSV (identified surveys only). | FR-16, BR-06, BR-13 | F-06 | 2 |
-| F-11 | Anonymous mode | Separate participation record and unlinked answers; threshold of 3 responses before results are shown. | FR-17, BR-10, NFR-08 | F-05, F-06 | 3 |
-| F-12 | Advanced analysis | Date-range filter, per-question charts, performance target for summary. | FR-18, NFR-05 | F-06 | 3 |
+| F-10 | CSV export | Owner downloads responses of own survey as CSV; identified surveys include name and email, anonymous surveys only date and answers (from 3 responses, D-10). | FR-16, BR-06, BR-13 | F-06 | 2 |
+| F-11 | Anonymous mode | Separate participation record and unlinked answers; threshold of 3 responses before results or CSV are shown. | FR-17, BR-10, NFR-08 | F-05, F-06 | 3 |
+| F-12 | Advanced analysis | Bangkok date-range filter, per-question bars with count and %, summary aggregated in SQL (p95 ≤ 1 s for 500 responses). | FR-18, NFR-05 | F-06 | 3 |
 | F-13 | Survey duplication | Copy an existing survey into a new draft. | FR-19, BR-14 | F-03 | 3 |
 | R-01 | Delivery and configuration (system responsibility) | Environment-based configuration, Docker image, CI checks, GCP Cloud Run + Cloud SQL deployment, persistence across redeploys. | NFR-04, NFR-07 | — | 1 (design), Lab 5 (deploy) |
 | R-02 | UI states and validation (system responsibility) | Shared loading/empty/error components and inline form errors. | NFR-06 | — | 1 |
 
-## Implementation status (Deliverable 2 release candidate)
+## Implementation status (Final Delivery, release `sprint-3` = f0ccdde)
 
 | Feature | Status | Evidence |
 |---|---|---|
-| F-01 … F-06 | Accepted (Sprint 1, Lab 6 UAT) | tag `sprint-1`, `uat-s1-fix1` |
-| CR-01 (F-05 change) | Implemented and tested | Lab 7, tag `sprint-2` |
-| F-07, F-08, F-09, F-10 | Implemented and tested | tag `sprint-2` |
-| F-13 | Implemented and tested (Sprint 3 slice) | tag `d2-rc` |
-| F-11, F-12 | Planned — contract, AC and STS only | [sprints/remaining-work.md](sprints/remaining-work.md) |
+| F-01 … F-06 | Complete — accepted in Lab 6 UAT; re-tested in UAT round 2 (R-01…R-04) | tag `sprint-1`, `uat-s1-fix1`; regression suite |
+| CR-01 (F-05 change) | Complete — tested | Lab 7, tag `sprint-2`; TEST-05-09…12, E2E-CR01 |
+| F-07, F-08, F-09, F-10 | Complete — tested; independent UAT in round 2 (N-01…N-05) | tag `sprint-2` |
+| F-11 Anonymous mode | Complete — tested (unit, API, UI, E2E, deployed A-17…A-20) | PR #60, tag `sprint-3` |
+| F-12 Advanced analysis | Complete — tested; NFR-05 p95 481 ms on Cloud Run | PR #62, tag `sprint-3` |
+| F-13 Survey duplication | Complete — tested | tag `d2-rc`, regression |
+| R-01, R-02 | Complete | Lab 5 pipeline, restart check 12 Dec, E2E |
 
 ## Version history
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 13 Nov 2026 | Sprint 1 baseline |
 | 1.2 | 25 Nov 2026 | BR-12…BR-15 linked; CR-01 noted on F-05; status table |
+| 1.3 | 12 Dec 2026 | Final status; F-10/F-11/F-12 descriptions match the released behaviour (D-10) |

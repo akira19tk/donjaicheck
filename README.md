@@ -56,15 +56,34 @@ cd server && npm test     # unit + API/database tests (uses TEST_DATABASE_URL, w
 cd client && npm test     # UI unit tests
 ```
 
-End-to-end journeys (TEST-E2E-01/02) run in a real browser against the development database and the seeded demo accounts:
+End-to-end journeys (TEST-E2E-01…06 in `e2e/journey.spec.ts`, `e2e/sprint2.spec.ts`, `e2e/sprint3.spec.ts`) run in a real browser against the development database and the seeded demo accounts:
 
 ```bash
 npm install                 # at the repository root (Playwright)
 npx playwright install chromium   # once
-npm run e2e                 # builds client + server, starts on :3100, runs e2e/journey.spec.ts
+npm run e2e                 # builds client + server, starts on :3100, runs every spec in e2e/
+PW_CHANNEL=chrome npm run e2e   # alternative: use an installed Google Chrome instead of the downloaded Chromium
 ```
 
 Server tests delete all rows in the test database before each file, so `TEST_DATABASE_URL` must point to a separate database. In CI (`CI=true`) the throw-away `DATABASE_URL` service database is used.
+
+Deployment-script tests (offline): `python3 -m unittest discover -s deploy/tests -p 'test_*.py'`.
+
+## Checks on the deployed service (Cloud Shell)
+
+```bash
+URL=https://donjaicheck-kkb2behi3a-as.a.run.app
+python3 deploy/smoke_test.py "$URL"                                   # health, ready, SPA, 401
+gcloud run jobs execute donjaicheck-migrate --region asia-southeast1 \
+  --update-env-vars SEED_PERF_DATA=true --wait                        # once: 500 synthetic responses (PERF-01)
+PERF_EMAIL=manager@donjai.test PERF_PASSWORD="$(gcloud secrets versions access latest --secret=donjaicheck-admin-password)" \
+  python3 deploy/perf_summary.py "$URL"                               # NFR-05: p95 <= 1000 ms
+OWNER_PASSWORD="$(gcloud secrets versions access latest --secret=donjaicheck-admin-password)" \
+CUSTOMER_PASSWORD="$(gcloud secrets versions access latest --secret=donjaicheck-demo-password)" \
+  python3 deploy/acceptance_evidence.py "$URL"                        # 20 backend checks (persistence, rules, 401/403/404)
+```
+
+Passwords are read from Secret Manager into environment variables and are never printed.
 
 ## Build
 
